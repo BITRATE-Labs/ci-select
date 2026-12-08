@@ -55,15 +55,16 @@ async function run({
       return { ok: responseOk, status: 429, json: async () => ({ answers }) };
     },
   });
-  return { decisions: JSON.parse(outputs.get("decisions")), requests, notices };
+  return { decisions: JSON.parse(outputs.get("decisions")), skips: outputs.get("skip-list"), requests, notices };
 }
 
 test("shares one payload across three independently named checks", async () => {
-  const { decisions, requests } = await run({
+  const { decisions, skips, requests } = await run({
     answers: [choice("e2e", "run"), choice("storybook", "skip"), choice("visual", "unsure")],
   });
   assert.deepEqual(decisions, { storybook: "skip", visual: "unsure", e2e: "run" });
   assert.equal(requests.length, 1);
+  assert.equal(skips, ",storybook,");
   assert.equal(requests[0].model, "gpt-6-luna");
   assert.deepEqual(requests[0].questions.map(({ name }) => name), Object.keys(checks));
   assert.deepEqual(JSON.parse(requests[0].input), {
@@ -84,11 +85,13 @@ test("missing key, invalid input and incomplete comparisons avoid the model call
     const result = await run(options);
     assert.deepEqual(result.decisions, {});
     assert.equal(result.requests.length, 0);
+    assert.equal(result.skips, "");
   }
 });
 
 test("an API failure produces no skips", async () => {
   const result = await run({ responseOk: false });
   assert.deepEqual(result.decisions, {});
+  assert.equal(result.skips, "");
   assert.ok(result.notices.some((notice) => notice.includes("HTTP 429")));
 });

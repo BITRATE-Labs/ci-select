@@ -18,6 +18,9 @@ on:
       decisions:
         description: JSON object mapping check IDs to run, skip, or unsure
         value: ${{ jobs.select.outputs.decisions || '{}' }}
+      skip-list:
+        description: Comma-delimited IDs that received an explicit skip
+        value: ${{ jobs.select.outputs.skip-list }}
 
 jobs:
   select:
@@ -29,6 +32,7 @@ jobs:
       contents: read
     outputs:
       decisions: ${{ steps.decide.outputs.decisions }}
+      skip-list: ${{ steps.decide.outputs.skip-list }}
     steps:
       - uses: actions/github-script@v9
         id: decide
@@ -41,6 +45,7 @@ jobs:
           retries: 0
           script: |
             core.setOutput("decisions", "{}");
+            core.setOutput("skip-list", "");
             if (!process.env.DECISIONS_API_KEY) {
               core.notice("No Decisions API key. Running the configured checks.");
               return;
@@ -131,7 +136,9 @@ jobs:
                 core.notice("Luna decision for " + id + ": " + decision);
                 return [id, decision];
               }));
+              const skipped = Object.keys(decisions).filter((id) => decisions[id] === "skip");
               core.setOutput("decisions", JSON.stringify(decisions));
+              core.setOutput("skip-list", skipped.length ? "," + skipped.join(",") + "," : "");
             } catch {
               core.warning("Could not " + phase + ". Running the configured checks.");
             }

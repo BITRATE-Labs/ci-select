@@ -24,14 +24,20 @@ jobs:
 
   storybook:
     needs: select-ci
-    if: ${{ !cancelled() && (needs.select-ci.result != 'success' || fromJSON(needs.select-ci.outputs.decisions || '{}').storybook != 'skip') }}
+    if: ${{ !cancelled() && (needs.select-ci.result != 'success' || !contains(needs.select-ci.outputs.skip-list, ',storybook,')) }}
     runs-on: ubuntu-latest
     steps:
       - run: echo "Run the repository's Storybook checks here"
 ```
 
-Add repo-specific conditions to force checks when CI wiring and known direct inputs change. The output is a JSON map of check IDs to `run`, `skip`, or `unsure`. Treat missing decisions as `run`. IDs start with a lowercase letter and may contain lowercase letters, digits, underscores, and hyphens. Use bracket notation for IDs with hyphens.
+Add repo-specific conditions to force checks when CI wiring and known direct inputs change. The `decisions` output is a JSON map for inspection. Use `skip-list` in job conditions. Check for a complete ID with commas on both sides, as in the example. An empty skip list runs every eligible check. IDs start with a lowercase letter and may contain lowercase letters, digits, underscores, and hyphens.
 
 The selector runs on same-repository `pull_request` events. It reads the context file from the event's base commit and compares the event's base and head. A comparison that reaches GitHub's file limit, an unreadable context file, a missing key, or a failed request yields no skips.
 
 Run the workflow-script tests with `node --test`.
+
+## Maintain the shared workflow
+
+Use a dedicated OpenAI API key with the least available permissions for the Decisions API. Review changes to the pinned commit before updating a caller that supplies the key. The job runs with read-only repository access, a two-minute timeout, and a guard for same-repository pull requests. The protected default branch keeps published commits reachable.
+
+If GitHub cannot load the pinned workflow, restore access to the shared repository or pin a prior verified commit. To recover CI while the shared workflow is unavailable, remove the selector call in the consumer and set the affected checks to run under their repo-local conditions.

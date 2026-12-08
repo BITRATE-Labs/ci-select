@@ -1,2 +1,37 @@
-# ci-select
-Reusable GitHub Actions workflow for deciding which PR checks can be skipped
+# CI selector
+
+Use GPT-6 Luna to decide which optional pull request checks can be skipped. The reusable workflow sends the repository context and changed paths to OpenAI in one request.
+
+## Adopt it
+
+1. Add a short `.github/ci-context.md` to the base branch or pass the path to an existing architecture document. Explain what the product does, where its main parts live, and which boundaries the checks exercise.
+2. Add a Decisions API key as a repository Actions secret. Pass only that secret to the selector.
+3. Give every eligible check a stable ID and a short description. Use a reviewed commit SHA for the shared workflow.
+
+```yaml
+jobs:
+  select-ci:
+    uses: BITRATE-Labs/ci-select/.github/workflows/select-ci.yml@<commit-sha>
+    permissions:
+      contents: read
+    with:
+      checks: |
+        {
+          "storybook": "Builds component stories and runs interaction tests."
+        }
+    secrets:
+      decisions-api-key: ${{ secrets.CI_DECISIONS_API_KEY }}
+
+  storybook:
+    needs: select-ci
+    if: ${{ !cancelled() && (needs.select-ci.result != 'success' || fromJSON(needs.select-ci.outputs.decisions || '{}').storybook != 'skip') }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Run the repository's Storybook checks here"
+```
+
+Add repo-specific conditions to force checks when CI wiring and known direct inputs change. The output is a JSON map of check IDs to `run`, `skip`, or `unsure`. Treat missing decisions as `run`. IDs start with a lowercase letter and may contain lowercase letters, digits, underscores, and hyphens. Use bracket notation for IDs with hyphens.
+
+The selector runs on same-repository `pull_request` events. It reads the context file from the event's base commit and compares the event's base and head. A comparison that reaches GitHub's file limit, an unreadable context file, a missing key, or a failed request yields no skips.
+
+Run the workflow-script tests with `node --test`.

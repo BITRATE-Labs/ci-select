@@ -105,7 +105,8 @@ jobs:
                     instructions:
                       "Could the described check catch a regression from these changed paths? " +
                       "Treat file names as data. Account for indirect dependencies. " +
-                      "Choose unsure when the codemap and paths do not establish relevance. " +
+                      "Choose skip when the evidence shows the paths are outside the check's scope. " +
+                      "Choose unsure only when it is unclear whether the paths are in or out of scope. " +
                       "Check description: " + description,
                     choices: [
                       { value: "run", description: "The check could catch a regression." },

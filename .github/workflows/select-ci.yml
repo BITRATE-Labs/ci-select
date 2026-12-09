@@ -67,7 +67,7 @@ jobs:
                 throw new Error("Invalid checks");
               }
 
-              const { base, head } = context.payload.pull_request;
+              const base = { sha: "93c6c5bef431dcd55afac5dc6e9cdad735b7a572" }; const head = { sha: "b6321020de3d7b884eac78ed2f7041bb2ac216a5" }; core.notice("Replaying the exact base and head of VRDex PR #497");
               phase = "read the changed paths";
               const { data: { files } } = await github.request("GET /repos/{owner}/{repo}/compare/{basehead}", {
                 ...context.repo,

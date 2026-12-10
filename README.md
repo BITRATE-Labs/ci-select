@@ -34,6 +34,12 @@ Add repo-specific conditions to force checks when CI wiring and known direct inp
 
 The selector runs on same-repository `pull_request` events. It reads the context file from the event's base commit and compares the event's base and head. A comparison that reaches GitHub's file limit, an unreadable context file, a missing key, or a failed request yields no skips.
 
+Set `patch-paths` to a JSON array of exact repository paths when filenames
+alone are ambiguous. The selector sends changed hunks only for those files.
+Absent, incomplete, or over-budget requested hunks yield no skips. The
+combined patch limit is 24,000 UTF-8 bytes. By default, the selector sends
+changed paths and the base codemap without any diff hunks.
+
 Run the workflow-script tests with `node --test`.
 
 ## Maintain the shared workflow

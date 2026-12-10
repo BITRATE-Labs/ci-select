@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 
 const workflow = readFileSync(new URL("../.github/workflows/select-ci.yml", import.meta.url), "utf8");
-const script = workflow.split("          script: |\n")[1];
+const script = workflow.split(/          script: \|\r?\n/)[1];
 const checks = {
   storybook: "Builds component stories.",
   visual: "Checks desktop and portal screenshots.",
@@ -18,6 +18,7 @@ async function run({
   key = "test-key",
   files = [{ filename: "docs/current.md", previous_filename: "docs/old.md" }],
   responseOk = true,
+  patchPaths = [],
 } = {}) {
   const outputs = new Map();
   const requests = [];
@@ -48,7 +49,7 @@ async function run({
     context: { repo: {}, payload: { pull_request: { base: { sha: "base" }, head: { sha: "head" } } } },
     core,
     github,
-    process: { env: { CHECKS: JSON.stringify(descriptions), CODEMAP: "docs/architecture.md", DECISIONS_API_KEY: key } },
+    process: { env: { CHECKS: JSON.stringify(descriptions), CODEMAP: "docs/architecture.md", DECISIONS_API_KEY: key, PATCH_PATHS: JSON.stringify(patchPaths) } },
     fetch: async (url, request) => {
       assert.equal(url, "https://api.openai.com/v1/decisions");
       requests.push(JSON.parse(request.body));
@@ -94,4 +95,26 @@ test("an API failure produces no skips", async () => {
   assert.deepEqual(result.decisions, {});
   assert.equal(result.skips, "");
   assert.ok(result.notices.some((notice) => notice.includes("HTTP 429")));
+});
+
+test("only opted-in file patches are sent, including when a path is renamed", async () => {
+  const patch = "@@ -1 +1 @@\n-old job\n+new job";
+  const files = [
+    { filename: "new-workflow.yml", previous_filename: "workflow.yml", additions: 1, deletions: 1, patch },
+    { filename: "app.ts", additions: 1, deletions: 1, patch },
+  ];
+  const { requests } = await run({ files, patchPaths: ["workflow.yml"] });
+  assert.deepEqual(JSON.parse(requests[0].input).patches, [{ path: "new-workflow.yml", patch }]);
+});
+
+test("a requested patch must be complete and bounded before any skips are allowed", async () => {
+  for (const patch of [undefined, "@@ -1 +1 @@\n+partial", `@@ -1 +1 @@\n-old\n+${"x".repeat(24_000)}`]) {
+    const result = await run({
+      patchPaths: ["workflow.yml"],
+      files: [{ filename: "workflow.yml", additions: 1, deletions: 1, patch }],
+      answers: [choice("e2e", "skip")],
+    });
+    assert.equal(result.requests.length, 0);
+    assert.equal(result.skips, "");
+  }
 });
